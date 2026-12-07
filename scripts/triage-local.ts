@@ -27,8 +27,9 @@ const fixtureSchema = z.object({
   ),
 });
 
-const USAGE = `usage: pnpm triage:local <fixture.json> [--provider] [--model] [--base-url]
-  [--reasoning-effort] [--mode] [--min-confidence] [--timeout-seconds] [--verbose]
+const USAGE = `usage: pnpm triage:local <fixture.json> [--provider <name>] [--model <name>]
+  [--base-url <url>] [--reasoning-effort <level>] [--mode comment|labels]
+  [--min-confidence <0-1>] [--timeout-seconds <n>] [--verbose]
 hosted providers read the key from TRIAGE_API_KEY`;
 
 async function main(): Promise<void> {
@@ -58,13 +59,14 @@ async function main(): Promise<void> {
   }
   const fixture = parsed.data;
   const { verbose, ...inputs } = values;
-  const apiKey = process.env.TRIAGE_API_KEY;
-  // Same rule as readConfig, which would ask for the action's api-key input:
-  // only an OpenAI-compatible server at --base-url can go without a key. An
-  // unknown provider is left to readConfig, which lists the valid ones.
-  const provider = (inputs.provider || 'gemini').toLowerCase();
-  const keyless = provider === 'openai' && Boolean(inputs['base-url']);
-  if (!apiKey && !keyless && PROVIDERS.some((p) => p === provider)) {
+  const apiKey = process.env.TRIAGE_API_KEY?.trim();
+  // readConfig would ask for the action's api-key input, so name the variable
+  // here. Without --base-url every provider needs a key. With it, only openai
+  // can go without one, and any other provider gets readConfig's base-url
+  // error, as does an unknown provider. Trimmed the way readConfig trims.
+  const provider = (inputs.provider?.trim() || 'gemini').toLowerCase();
+  const baseUrl = inputs['base-url']?.trim();
+  if (!apiKey && !baseUrl && PROVIDERS.some((p) => p === provider)) {
     throw new Error(`set TRIAGE_API_KEY for the ${provider} provider`);
   }
   const flags: Record<string, string | undefined> = { ...inputs, 'api-key': apiKey };
