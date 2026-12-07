@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { readConfig } from '../src/config';
-import { createModel } from '../src/providers';
+import { createModel, PROVIDERS } from '../src/providers';
 import { triageIssue, type IssueTracker } from '../src/triage';
 
 const fixtureSchema = z.object({
@@ -27,8 +27,9 @@ const fixtureSchema = z.object({
   ),
 });
 
-const USAGE =
-  'usage: pnpm triage:local <fixture.json> [--provider] [--model] [--base-url] [--verbose]';
+const USAGE = `usage: pnpm triage:local <fixture.json> [--provider] [--model] [--base-url]
+  [--reasoning-effort] [--mode] [--min-confidence] [--timeout-seconds] [--verbose]
+hosted providers read the key from TRIAGE_API_KEY`;
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
@@ -58,8 +59,13 @@ async function main(): Promise<void> {
   const fixture = parsed.data;
   const { verbose, ...inputs } = values;
   const apiKey = process.env.TRIAGE_API_KEY;
-  if (!apiKey && inputs.provider && inputs.provider !== 'openai') {
-    throw new Error(`set TRIAGE_API_KEY for the ${inputs.provider} provider`);
+  // Same rule as readConfig, which would ask for the action's api-key input:
+  // only an OpenAI-compatible server at --base-url can go without a key. An
+  // unknown provider is left to readConfig, which lists the valid ones.
+  const provider = (inputs.provider || 'gemini').toLowerCase();
+  const keyless = provider === 'openai' && Boolean(inputs['base-url']);
+  if (!apiKey && !keyless && PROVIDERS.some((p) => p === provider)) {
+    throw new Error(`set TRIAGE_API_KEY for the ${provider} provider`);
   }
   const flags: Record<string, string | undefined> = { ...inputs, 'api-key': apiKey };
   const config = readConfig((name) => flags[name] ?? '');
